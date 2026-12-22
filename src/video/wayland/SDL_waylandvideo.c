@@ -680,6 +680,7 @@ static SDL_VideoDevice *Wayland_CreateDevice(bool require_preferred_protocols)
 #endif // SDL_USE_LIBDBUS
     device->HasScreenKeyboardSupport = Wayland_HasScreenKeyboardSupport;
     device->ShowWindowSystemMenu = Wayland_ShowWindowSystemMenu;
+    device->StartTextDrag = Wayland_StartTextDrag;
     device->SyncWindow = Wayland_SyncWindow;
     device->SetWindowFocusable = Wayland_SetWindowFocusable;
     device->ReconfigureWindow = Wayland_ReconfigureWindow;

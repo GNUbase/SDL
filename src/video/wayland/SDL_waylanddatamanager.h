@@ -98,6 +98,11 @@ struct SDL_WaylandDataDevice
     bool has_mime_file, has_mime_text;
     SDL_Window *dnd_window;
 
+    // Drag and Drop started by SDL_StartTextDrag
+    SDL_WaylandDataSource *drag_source;
+    char *drag_mime_type;
+    SDL_WindowID drag_window;
+
     // Clipboard and Primary Selection
     SDL_WaylandDataSource *selection_source;
 };

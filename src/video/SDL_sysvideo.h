@@ -400,6 +400,9 @@ struct SDL_VideoDevice
     // Display the system-level window menu
     void (*ShowWindowSystemMenu)(SDL_Window *window, int x, int y);
 
+    // Start a drag-and-drop of text out of a window that has the mouse, with a button held
+    bool (*StartTextDrag)(SDL_VideoDevice *_this, SDL_Window *window, const char *mime_type, const char *text);
+
     /* * * */
     // Data common to all drivers
     SDL_ThreadID thread;

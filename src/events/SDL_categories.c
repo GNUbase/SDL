@@ -153,6 +153,7 @@ SDL_EventCategory SDL_GetEventCategory(Uint32 type)
     case SDL_EVENT_DROP_BEGIN:
     case SDL_EVENT_DROP_COMPLETE:
     case SDL_EVENT_DROP_POSITION:
+    case SDL_EVENT_DRAG_FINISHED:
         return SDL_EVENTCATEGORY_DROP;
 
     case SDL_EVENT_AUDIO_DEVICE_ADDED:

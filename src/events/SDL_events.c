@@ -293,6 +293,7 @@ static void SDL_TransferTemporaryMemoryToEvent(SDL_EventEntry *event)
     case SDL_EVENT_DROP_TEXT:
     case SDL_EVENT_DROP_COMPLETE:
     case SDL_EVENT_DROP_POSITION:
+    case SDL_EVENT_DRAG_FINISHED:
         SDL_LinkTemporaryMemoryToEvent(event, event->event.drop.source);
         SDL_LinkTemporaryMemoryToEvent(event, event->event.drop.data);
         break;
@@ -850,6 +851,9 @@ int SDL_GetEventDescription(const SDL_Event *event, char *buf, int buflen)
         PRINT_DROP_EVENT(event);
         break;
         SDL_EVENT_CASE(SDL_EVENT_DROP_POSITION)
+        PRINT_DROP_EVENT(event);
+        break;
+        SDL_EVENT_CASE(SDL_EVENT_DRAG_FINISHED)
         PRINT_DROP_EVENT(event);
         break;
 #undef PRINT_DROP_EVENT

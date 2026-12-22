@@ -195,6 +195,7 @@ typedef struct SDL_WaylandSeat
 
         Uint64 highres_timestamp_ns;
         Uint32 enter_serial;
+        Uint32 grab_serial; // The serial of the button press that began the pointer's implicit grab, for starting drags.
         SDL_MouseButtonFlags buttons_pressed;
         SDL_Point last_motion;
         bool is_confined;
@@ -298,5 +299,7 @@ extern void Wayland_DisplayRemoveWindowReferencesFromSeats(SDL_VideoData *displa
  * - Tablet tool button down/up
  */
 extern void Wayland_UpdateImplicitGrabSerial(struct SDL_WaylandSeat *seat, Uint32 serial);
+
+extern bool Wayland_StartTextDrag(SDL_VideoDevice *_this, SDL_Window *window, const char *mime_type, const char *text);
 
 #endif // SDL_waylandevents_h_

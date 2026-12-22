@@ -106,10 +106,30 @@ bool SDL_SendDropPosition(SDL_Window *window, float x, float y)
 
 bool SDL_SendDropText(SDL_Window *window, const char *text)
 {
-    return SDL_SendDrop(window, SDL_EVENT_DROP_TEXT, NULL, text, 0, 0);
+    return SDL_SendDropTextWithSource(window, NULL, text);
+}
+
+bool SDL_SendDropTextWithSource(SDL_Window *window, const char *source, const char *text)
+{
+    return SDL_SendDrop(window, SDL_EVENT_DROP_TEXT, source, text, 0, 0);
 }
 
 bool SDL_SendDropComplete(SDL_Window *window)
 {
     return SDL_SendDrop(window, SDL_EVENT_DROP_COMPLETE, NULL, NULL, 0, 0);
+}
+
+bool SDL_SendDragFinished(SDL_Window *window)
+{
+    bool posted = false;
+
+    // Not part of a drop on the window, so it doesn't begin one.
+    if (SDL_EventEnabled(SDL_EVENT_DRAG_FINISHED)) {
+        SDL_Event event;
+        SDL_zero(event);
+        event.type = SDL_EVENT_DRAG_FINISHED;
+        event.drop.windowID = window->id;
+        posted = SDL_PushEvent(&event);
+    }
+    return posted;
 }

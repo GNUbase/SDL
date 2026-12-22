@@ -234,6 +234,7 @@ typedef enum SDL_EventType
     SDL_EVENT_DROP_BEGIN,                /**< A new set of drops is beginning (NULL filename) */
     SDL_EVENT_DROP_COMPLETE,             /**< Current set of drops is now complete (NULL filename) */
     SDL_EVENT_DROP_POSITION,             /**< Position while moving over the window */
+    SDL_EVENT_DRAG_FINISHED,             /**< A drag started with SDL_StartTextDrag ended, dropped or not */
 
     /* Audio hotplug events */
     SDL_EVENT_AUDIO_DEVICE_ADDED = 0x1100,  /**< A new audio device is available */
@@ -935,13 +936,13 @@ typedef struct SDL_PenAxisEvent
  */
 typedef struct SDL_DropEvent
 {
-    SDL_EventType type; /**< SDL_EVENT_DROP_BEGIN or SDL_EVENT_DROP_FILE or SDL_EVENT_DROP_TEXT or SDL_EVENT_DROP_COMPLETE or SDL_EVENT_DROP_POSITION */
+    SDL_EventType type; /**< SDL_EVENT_DROP_BEGIN or SDL_EVENT_DROP_FILE or SDL_EVENT_DROP_TEXT or SDL_EVENT_DROP_COMPLETE or SDL_EVENT_DROP_POSITION or SDL_EVENT_DRAG_FINISHED */
     Uint32 reserved;
     Uint64 timestamp;   /**< In nanoseconds, populated using SDL_GetTicksNS() */
-    SDL_WindowID windowID;    /**< The window that was dropped on, if any */
+    SDL_WindowID windowID;    /**< The window that was dropped on, if any; for SDL_EVENT_DRAG_FINISHED the one the drag started in */
     float x;            /**< X coordinate, relative to window (not on begin) */
     float y;            /**< Y coordinate, relative to window (not on begin) */
-    const char *source; /**< The source app that sent this drop event, or NULL if that isn't available */
+    const char *source; /**< The source app that sent this drop event, or the MIME type of a drag started with SDL_StartTextDrag, or NULL if that isn't available */
     const char *data;   /**< The text for SDL_EVENT_DROP_TEXT and the file name for SDL_EVENT_DROP_FILE, NULL for other events */
 } SDL_DropEvent;
 

@@ -973,6 +973,25 @@ static bool Wayland_ProcessHitTest(SDL_WaylandSeat *seat, Uint32 serial)
     return false;
 }
 
+static void Wayland_FinishTextDrag(SDL_WaylandDataDevice *data_device)
+{
+    SDL_WaylandDataSource *source = data_device->drag_source;
+    SDL_Window *window = SDL_GetWindowFromID(data_device->drag_window);
+
+    if (data_device->mime_type == data_device->drag_mime_type) {
+        data_device->mime_type = NULL;
+        data_device->has_mime_text = false;
+    }
+    SDL_free(data_device->drag_mime_type);
+    data_device->drag_mime_type = NULL;
+    data_device->drag_source = NULL;
+    data_device->drag_window = 0;
+    Wayland_data_source_destroy(source);
+    if (window) {
+        SDL_SendDragFinished(window);
+    }
+}
+
 static void pointer_handle_button_common(SDL_WaylandSeat *seat, uint32_t serial,
                                          Uint64 nsTimestamp, uint32_t button, uint32_t state_w)
 {
@@ -1001,6 +1020,9 @@ static void pointer_handle_button_common(SDL_WaylandSeat *seat, uint32_t serial,
 
         if (state) {
             Wayland_UpdateImplicitGrabSerial(seat, serial);
+            if (!seat->pointer.buttons_pressed) {
+                seat->pointer.grab_serial = serial;
+            }
             seat->pointer.buttons_pressed |= SDL_BUTTON_MASK(sdl_button);
 
             if (sdl_button == SDL_BUTTON_LEFT && Wayland_ProcessHitTest(seat, seat->last_implicit_grab_serial)) {
@@ -1008,6 +1030,13 @@ static void pointer_handle_button_common(SDL_WaylandSeat *seat, uint32_t serial,
             }
         } else {
             seat->pointer.buttons_pressed &= ~(SDL_BUTTON_MASK(sdl_button));
+
+            /* The pointer has no button events during a drag: the button went up before
+             * the compositor got the request to start it, which it then ignored.
+             */
+            if (!seat->pointer.buttons_pressed && seat->data_device && seat->data_device->drag_source) {
+                Wayland_FinishTextDrag(seat->data_device);
+            }
         }
 
         // Possibly ignore this click if it was to gain focus.
@@ -2578,7 +2607,11 @@ static void data_source_handle_cancelled(void *data, struct wl_data_source *wl_d
 {
     SDL_WaylandDataSource *source = data;
     if (source) {
-        Wayland_data_source_destroy(source);
+        if (source->data_device && source->data_device->drag_source == source) {
+            Wayland_FinishTextDrag(source->data_device);
+        } else {
+            Wayland_data_source_destroy(source);
+        }
     }
 }
 
@@ -2588,6 +2621,10 @@ static void data_source_handle_dnd_drop_performed(void *data, struct wl_data_sou
 
 static void data_source_handle_dnd_finished(void *data, struct wl_data_source *wl_data_source)
 {
+    SDL_WaylandDataSource *source = data;
+    if (source && source->data_device && source->data_device->drag_source == source) {
+        Wayland_FinishTextDrag(source->data_device);
+    }
 }
 
 static void data_source_handle_action(void *data, struct wl_data_source *wl_data_source,
@@ -2652,6 +2689,64 @@ SDL_WaylandDataSource *Wayland_data_source_create(SDL_VideoDevice *_this)
         }
     }
     return data_source;
+}
+
+static const void *SDLCALL Wayland_GetDragText(void *userdata, const char *mime_type, size_t *size)
+{
+    *size = SDL_strlen((const char *)userdata);
+    return userdata;
+}
+
+bool Wayland_StartTextDrag(SDL_VideoDevice *_this, SDL_Window *window, const char *mime_type, const char *text)
+{
+    SDL_VideoData *display = _this->internal;
+    SDL_WaylandDataDevice *data_device = NULL;
+    SDL_WaylandSeat *seat;
+
+    wl_list_for_each (seat, &display->seat_list, link) {
+        if (seat->pointer.focus == window->internal && seat->pointer.buttons_pressed) {
+            data_device = seat->data_device;
+            break;
+        }
+    }
+    if (!data_device) {
+        return SDL_SetError("No mouse button is held in the window");
+    }
+    if (data_device->drag_source) {
+        return SDL_SetError("A drag is already in progress");
+    }
+
+    SDL_WaylandDataSource *source = Wayland_data_source_create(_this);
+    if (!source) {
+        return false;
+    }
+    char *data = SDL_strdup(text);
+    char *mime = SDL_strdup(mime_type);
+    if (!data || !mime) {
+        SDL_free(data);
+        SDL_free(mime);
+        Wayland_data_source_destroy(source);
+        return false;
+    }
+    Wayland_data_source_set_callback(source, Wayland_GetDragText, data, 0); // The source owns the text.
+    if (wl_data_source_get_version(source->source) < WL_DATA_SOURCE_SET_ACTIONS_SINCE_VERSION) {
+        // Older compositors don't tell when a drag ends.
+        SDL_free(mime);
+        Wayland_data_source_destroy(source);
+        return SDL_Unsupported();
+    }
+
+    source->data_device = data_device;
+    data_device->drag_source = source;
+    data_device->drag_mime_type = mime;
+    data_device->drag_window = window->id;
+
+    wl_data_source_offer(source->source, mime);
+    wl_data_source_set_actions(source->source, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+    wl_data_device_start_drag(data_device->data_device, source->source, window->internal->surface, NULL, seat->pointer.grab_serial);
+    WAYLAND_wl_display_flush(display->display);
+
+    return true;
 }
 
 SDL_WaylandPrimarySelectionSource *Wayland_primary_selection_source_create(SDL_VideoDevice *_this)
@@ -2797,6 +2892,14 @@ static void data_device_handle_enter(void *data, struct wl_data_device *wl_data_
             }
         }
 
+        // A drag from one of the application's own windows; its MIME type may be private.
+        if (data_device->drag_source && Wayland_data_offer_has_mime(data_device->drag_offer, data_device->drag_mime_type)) {
+            data_device->has_mime_file = false;
+            data_device->has_mime_text = true;
+            data_device->mime_type = data_device->drag_mime_type;
+            wl_data_offer_accept(id, serial, data_device->drag_mime_type);
+        }
+
         if (data_device->has_mime_file || data_device->has_mime_text) {
             // SDL only supports "copy" style drag and drop
             if (wl_data_offer_get_version(data_device->drag_offer->offer) >= WL_DATA_OFFER_SET_ACTIONS_SINCE_VERSION) {
@@ -2906,8 +3009,19 @@ static void data_device_handle_drop(void *data, struct wl_data_device *wl_data_d
         // TODO: SDL Support more mime types
         size_t length;
         bool drop_handled = false;
+
+        // The application's own drag: its text is at hand, and reading it from the pipe would wait for this thread to write it.
+        if (data_device->drag_source && data_device->mime_type == data_device->drag_mime_type) {
+            char *text = Wayland_data_source_get_data(data_device->drag_source, data_device->mime_type, &length);
+            if (text) {
+                SDL_SendDropTextWithSource(data_device->dnd_window, data_device->mime_type, text);
+                SDL_free(text);
+            }
+            SDL_SendDropComplete(data_device->dnd_window);
+            drop_handled = true;
+        }
 #ifdef SDL_USE_LIBDBUS
-        if (Wayland_data_offer_has_mime(data_device->drag_offer, FILE_PORTAL_MIME)) {
+        if (!drop_handled && Wayland_data_offer_has_mime(data_device->drag_offer, FILE_PORTAL_MIME)) {
             void *buffer = Wayland_data_offer_receive(data_device->drag_offer, FILE_PORTAL_MIME, &length, false);
             if (buffer) {
                 SDL_DBusContext *dbus = SDL_DBus_GetContext();
@@ -3638,6 +3752,10 @@ void Wayland_DisplayRemoveWindowReferencesFromSeats(SDL_VideoData *display, SDL_
             pointer_handle_leave(seat, seat->pointer.wl_pointer, 0, window->surface);
         }
 
+        if (seat->data_device && seat->data_device->dnd_window == window->sdlwindow) {
+            seat->data_device->dnd_window = NULL;
+        }
+
         // Need the safe loop variant here as cancelling a touch point removes it from the list.
         SDL_WaylandTouchPoint *tp, *temp;
         wl_list_for_each_safe (tp, temp, &seat->touch.points, link) {
@@ -3675,6 +3793,9 @@ void Wayland_SeatDestroy(SDL_WaylandSeat *seat, bool shutting_down)
         }
         if (seat->data_device->drag_offer) {
             Wayland_data_offer_destroy(seat->data_device->drag_offer);
+        }
+        if (seat->data_device->drag_source) {
+            Wayland_FinishTextDrag(seat->data_device);
         }
         if (seat->data_device->data_device) {
             if (wl_data_device_get_version(seat->data_device->data_device) >= WL_DATA_DEVICE_RELEASE_SINCE_VERSION) {

@@ -6156,6 +6156,24 @@ bool SDL_ShowWindowSystemMenu(SDL_Window *window, int x, int y)
     return SDL_Unsupported();
 }
 
+bool SDL_StartTextDrag(SDL_Window *window, const char *mime_type, const char *text)
+{
+    CHECK_WINDOW_MAGIC(window, false)
+
+    CHECK_PARAM(!mime_type || !*mime_type) {
+        return SDL_InvalidParamError("mime_type");
+    }
+    CHECK_PARAM(!text || !*text) {
+        return SDL_InvalidParamError("text");
+    }
+
+    if (_this->StartTextDrag) {
+        return _this->StartTextDrag(_this, window, mime_type, text);
+    }
+
+    return SDL_Unsupported();
+}
+
 bool SDL_SetWindowHitTest(SDL_Window *window, SDL_HitTest callback, void *callback_data)
 {
     CHECK_WINDOW_MAGIC(window, false);

@@ -2817,6 +2817,39 @@ extern SDL_DECLSPEC bool SDLCALL SDL_SetWindowFocusable(SDL_Window *window, bool
 extern SDL_DECLSPEC bool SDLCALL SDL_ShowWindowSystemMenu(SDL_Window *window, int x, int y);
 
 /**
+ * Start dragging text out of a window with the window system's drag-and-drop.
+ *
+ * Call this while a mouse button pressed in the window is still held. The
+ * window system then takes the mouse over: SDL releases the window's buttons,
+ * and the window gets no mouse events until the drag ends. This is how an
+ * application can drag between its own windows where it doesn't know their
+ * positions on the desktop, such as on Wayland.
+ *
+ * While the mouse is over one of the application's windows, that window gets
+ * SDL_EVENT_DROP_POSITION events. If the text is dropped there, the window
+ * gets one SDL_EVENT_DROP_TEXT event with the whole text in `data` and the
+ * MIME type in `source`, then SDL_EVENT_DROP_COMPLETE. The window the drag
+ * started in gets SDL_EVENT_DRAG_FINISHED when the drag ends, wherever the
+ * text was dropped and also if it wasn't.
+ *
+ * Other applications are offered the text as mime_type only, so a private
+ * MIME type keeps the drag inside the application.
+ *
+ * This is only supported on Wayland at the moment.
+ *
+ * \param window the window the drag starts in.
+ * \param mime_type the MIME type to offer the text as.
+ * \param text the text to drag, in UTF-8 encoding; SDL makes a copy.
+ * \returns true on success or false on failure; call SDL_GetError() for more
+ *          information.
+ *
+ * \threadsafety This function should only be called on the main thread.
+ *
+ * \since This function is available since SDL 3.6.0.
+ */
+extern SDL_DECLSPEC bool SDLCALL SDL_StartTextDrag(SDL_Window *window, const char *mime_type, const char *text);
+
+/**
  * Possible return values from the SDL_HitTest callback.
  *
  * \threadsafety This function should only be called on the main thread.
